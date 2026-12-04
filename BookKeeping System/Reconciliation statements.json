@@ -1,0 +1,1810 @@
+{
+  "name": "Reconciliation statements",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reconciliation-statements",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -560,
+        32
+      ],
+      "id": "bd2f7655-7d73-4356-9364-f1b261811fb4",
+      "name": "Webhook",
+      "webhookId": "2024dda1-e0e3-4ff8-953f-e7d9a6340b18"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Webhook gets multiple PDFs (multipart/form-data). Make one item per PDF.\nconst out = [];\nfor (const item of $input.all()) {\n  const binary = item.binary || {};\n  for (const key of Object.keys(binary)) {\n    const file = binary[key];\n    if (!file.mimeType || !file.mimeType.includes('pdf')) continue;\n    out.push({ json: { fileName: file.fileName || key }, binary: { data: file } });\n  }\n}\nif (out.length === 0) throw new Error('No PDF files received. Send PDFs as multipart/form-data.');\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        32
+      ],
+      "id": "7b90e7c8-6c9c-4152-891f-5e118ec7ca8e",
+      "name": "Split files"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -112,
+        32
+      ],
+      "id": "7ffe298f-838a-45c9-84fb-aa54915e9803",
+      "name": "Loop Through PDFs"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'done', message: 'All statements processed' } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        144,
+        -160
+      ],
+      "id": "825f62b3-8809-4326-9d9b-421310f2286a",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "claude-sonnet-5-5",
+          "mode": "id"
+        },
+        "text": "You are an accounting assistant. The attached PDF is a bank/ledger statement.\nExtract EVERY transaction and classify it. Reply with ONLY a valid JSON array, no markdown, no explanation:\n[\n  {\n    \"date\": \"YYYY-MM-DD\",\n    \"description\": \"\",\n    \"reference\": \"\",\n    \"amount\": 0,\n    \"vat_amount\": 0,\n    \"category\": \"ONE OF: SALES, PURCHASES, SALARIES, GOVERNMENT_CHARGES, OFFICE_EXPENSES, INSURANCE, OFFICE_RENT, PRINTING_AND_STATIONERY, BANK_AND_PROFESSIONAL, OTHER\"\n  }\n]\nRules: amounts are plain positive numbers; category must be exactly one of the listed values in UPPERCASE; use OTHER when unsure. Do not skip rows. Never invent values.",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        144,
+        80
+      ],
+      "id": "4ef23cec-8a8e-4e8a-ad50-99748ed2062f",
+      "name": "Extract all Expenses",
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read Claude's text reply and turn it into JSON.\nconst reply = $json;\nlet raw = '';\nif (Array.isArray(reply.content)) raw = reply.content.map(c => c.text || '').join('');\nelse if (typeof reply.content === 'string') raw = reply.content;\nelse raw = reply.text || reply.output || JSON.stringify(reply);\nraw = raw.replace(/```json|```/g, '').trim();\nconst fileName = $('Loop Through PDFs').item.json.fileName;\nlet data;\ntry { data = JSON.parse(raw); }\ncatch (e) { data = null; }\nif (!data) return [{ json: { source_file: fileName, category: 'OTHER', description: 'PARSE ERROR - check manually', amount: 0, vat_amount: 0, date: '', reference: '' } }];\nconst rows = Array.isArray(data) ? data : (data.transactions || [data]);\nconst allowed = [\"SALES\", \"PURCHASES\", \"SALARIES\", \"GOVERNMENT_CHARGES\", \"OFFICE_EXPENSES\", \"INSURANCE\", \"OFFICE_RENT\", \"PRINTING_AND_STATIONERY\", \"BANK_AND_PROFESSIONAL\", \"OTHER\"];\nreturn rows.map(r => {\n  const cat = String(r.category || 'OTHER').toUpperCase().trim().replace(/[^A-Z_]/g, '_');\n  return { json: { ...r, category: allowed.includes(cat) ? cat : 'OTHER', source_file: fileName } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        80
+      ],
+      "id": "5a6204f4-c8ef-469b-8b9d-77b9a1a0ad66",
+      "name": "Parse JSON Response"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "77110856-e53b-4d02-95c3-30eb68d2b74a",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "SALES",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "SALES"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b39d8de8-984f-473b-92db-def56134c691",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "PURCHASES",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PURCHASES"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "46dbacd6-b385-494f-acc5-abc0a93f3c54",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "SALARIES",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "SALARIES"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b5f2c3dc-5408-4a2c-8abc-0e12d950881c",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "GOVERNMENT_CHARGES",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GOVERNMENT_CHARGES"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "df88da4e-1dcc-4dfb-9d00-1f3b78024f51",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "OFFICE_EXPENSES",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OFFICE_EXPENSES"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "55c0be5e-a4bf-491e-b353-7d0e6ae26b22",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "INSURANCE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "INSURANCE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d3ac47bc-e1e3-4c04-982e-9538c0d82940",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "OFFICE_RENT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OFFICE_RENT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c10e8ad2-acca-4e35-8785-577ae166c159",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "PRINTING_AND_STATIONERY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PRINTING_AND_STATIONERY"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9e6ac7aa-2483-42ed-b50a-221c5704fb31",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "BANK_AND_PROFESSIONAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "BANK_AND_PROFESSIONAL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ff7c1aff-51c9-482a-ad6f-3aac41b2db10",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "OTHER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OTHER"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        640,
+        336
+      ],
+      "id": "f1ec156d-7a8d-4754-a288-ef2a59fc61dd",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 601527893,
+          "mode": "list",
+          "cachedResultName": "Sales",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=601527893"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "category": "={{ $json.category }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "amount": "={{ $json.amount }}",
+            "reference": "={{ $json.reference }}",
+            "description": "={{ $json.description }}",
+            "date": "={{ $json.date }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        -336
+      ],
+      "id": "d2c6612d-9c7a-44ab-8c58-1007a4ff2914",
+      "name": "Append row in Sales",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1693387177,
+          "mode": "list",
+          "cachedResultName": "Purchases",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=1693387177"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "reference": "={{ $json.reference }}",
+            "description": "={{ $json.description }}",
+            "category": "={{ $json.category }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "amount": "={{ $json.amount }}",
+            "date": "={{ $json.date }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        -112
+      ],
+      "id": "48ad7694-be25-4c7b-b81f-1e16d35dfffc",
+      "name": "Append row in Purchases",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1741138336,
+          "mode": "list",
+          "cachedResultName": "SALARIES",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=1741138336"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reference": "={{ $json.reference }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "date": "={{ $json.date }}",
+            "description": "={{ $json.description }}",
+            "amount": "={{ $json.amount }}",
+            "category": "={{ $json.category }}",
+            "source_file": "={{ $json.source_file }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        96
+      ],
+      "id": "ae7566f4-de29-4ccc-8fe5-a178b7d2a696",
+      "name": "Append row in SALARIES",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2080947006,
+          "mode": "list",
+          "cachedResultName": "GOVERNMENT_CHARGES",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=2080947006"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "category": "={{ $json.category }}",
+            "description": "={{ $json.description }}",
+            "amount": "={{ $json.amount }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "reference": "={{ $json.reference }}",
+            "date": "={{ $json.date }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        288
+      ],
+      "id": "ac3f9b57-ae55-4007-98a2-2a0122f50ce5",
+      "name": "Append row in GOVERNMENT_CHARGES",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 898943561,
+          "mode": "list",
+          "cachedResultName": "OFFICE_EXPENSES",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=898943561"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date }}",
+            "description": "={{ $json.description }}",
+            "reference": "={{ $json.reference }}",
+            "amount": "={{ $json.amount }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "source_file": "={{ $json.source_file }}",
+            "category": "={{ $json.category }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        448
+      ],
+      "id": "9b1fd78f-48ca-4a0e-a8d3-3626f39d4c67",
+      "name": "Append row in OFFICE_EXPENSES",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 734576090,
+          "mode": "list",
+          "cachedResultName": "INSURANCE",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=734576090"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "category": "={{ $json.category }}",
+            "description": "={{ $json.description }}",
+            "date": "={{ $json.date }}",
+            "reference": "={{ $json.reference }}",
+            "amount": "={{ $json.amount }}",
+            "vat_amount": "={{ $json.vat_amount }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        656
+      ],
+      "id": "9a1000ae-a4c0-4ef0-9bd8-c0ecd9c3d3e5",
+      "name": "Append row in INSURANCE",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1455681686,
+          "mode": "list",
+          "cachedResultName": "OFFICE_RENT",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=1455681686"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "date": "={{ $json.date }}",
+            "category": "={{ $json.category }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "amount": "={{ $json.amount }}",
+            "reference": "={{ $json.reference }}",
+            "description": "={{ $json.description }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        816
+      ],
+      "id": "116e2def-2872-4385-8bb5-575cd2449974",
+      "name": "Append row in OFFICE_RENT",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1577850124,
+          "mode": "list",
+          "cachedResultName": "PRINTING_AND_STATIONERY",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=1577850124"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "description": "={{ $json.description }}",
+            "amount": "={{ $json.amount }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "date": "={{ $json.date }}",
+            "reference": "={{ $json.reference }}",
+            "category": "={{ $json.category }}",
+            "source_file": "={{ $json.source_file }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        1024
+      ],
+      "id": "eb95ca2f-2369-43a0-b40c-bbcb42ac1f6d",
+      "name": "Append row in PRINTING_AND_STATIONERY",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 89755072,
+          "mode": "list",
+          "cachedResultName": "BANK_AND_PROFESSIONAL",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=89755072"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "category": "={{ $json.category }}",
+            "reference": "={{ $json.reference }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "amount": "={{ $json.amount }}",
+            "description": "={{ $json.description }}",
+            "date": "={{ $json.date }}",
+            "source_file": "={{ $json.source_file }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        992,
+        1184
+      ],
+      "id": "6fab1918-df7d-4746-ac68-f5278297a329",
+      "name": "Append row in BANK_AND_PROFESSIONAL",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k",
+          "mode": "list",
+          "cachedResultName": "UK_Reconciliation_10_Category_Sheets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1708749189,
+          "mode": "list",
+          "cachedResultName": "OTHER",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GONdZ63E6GftRkVRmT9Z1D7u_PMQzdw6-s8cjYqEP1k/edit#gid=1708749189"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_file": "={{ $json.source_file }}",
+            "category": "={{ $json.category }}",
+            "description": "={{ $json.description }}",
+            "date": "={{ $json.date }}",
+            "reference": "={{ $json.reference }}",
+            "amount": "={{ $json.amount }}",
+            "vat_amount": "={{ $json.vat_amount }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reference",
+              "displayName": "reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        992,
+        1376
+      ],
+      "id": "8069cef4-328d-4ae3-8c36-db821999e940",
+      "name": "Append row in OTHER",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "numberInputs": 10
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1248,
+        336
+      ],
+      "id": "beafe16b-bb82-4284-82c3-64edcd932f1e",
+      "name": "Merge"
+    }
+  ],
+  "pinData": {
+    "Extract all Expenses": [
+      {
+        "json": {
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "",
+              "signature": "CAQSsAsKEAgUGAI4AUIIdGhpbmtpbmcSDJZpDXLYpioqIPY/uhoMlio0AW1Zo9g62t4HIjDHA+mpBIteINAnWmkTPD9L1WsdvkGBPQmk9x5G8ayICELPiDbG4KRVv4bI8u17q40qzQozewnc7CpiuIl5snvoYhWXnh0sBH3UcnRyFgx64VFxdy2Ba4SIbhSWYr6cMFn6H4xBLVvMkWQFCnhZJuEJU/0KnL/Qc3fX57fzaDYLZGdKk0G3ArLUfjENn2sXsTf3kA5lh4KidwtO76zPmzWsilz9xgoPMwb4F3tA5Z7Mn9mMjn9YatHnfwQsYyLYMnbCR1ZOA1Ksx/QT5Cobnp5sFPMu32Qs+Aoy4mtAW+1U6NSkGXrZtH0wLG/FgQ1qGCM0OfaeFufniiNWQKokezrbnoQ8xKQzCB2yEx1mC3i8+K+zPm+/n41XGI2y03gF4xhxH+SgNBGx/conZg0plUEtHxCDV12jEhS9M/AISasvdbUIDjgboXE+q38PZad7koufUedTp0mtJaOgKySa+vE7IdFsoNLqwc39lJf3jPjmX/PbxlSxxQ5SK/XIIiYcStN+MT/uQzIuOWsbyV3TXyJOMNgMdZlutZ2ifSDJ8+ikbMmJSDiiOyapzQ1caLpb2OYqRSIHVaa24jyFsifGKmuFXS7gIp4jlemr5Pfebg70kBM8ssU2MUCesLXfG1VZKeOFrfMhLjdEGV9AFyq5mT7GvEmnt6EFOBvqKjqDEa3bQZFWzm7p+fJxSSrT11XX82j+hAl2wawMvHt+y9Y+u3KuKotW+ByTzlyM0VibmFkUFlgJoN+A/CiLalVs20vHJefPWQxLx3/ieyo25RYmq0WYkEaXH3l68S/AJF+sDgk49l9bD8KsfGZrZdM9A4APdCLKrA9kgEMDMoavrivTfjsLFqKSCfjFCTgsVx5vopuA+O8BMFIxmetxxzlWZ8p2pNvodmkliZG/vedkL+e0ciMkJFIxK7uX9gOD+fAE7WoZKBSkZWcOW5Yf+5t1qQsnNpSOfSSFeMw7YbwZCUpvjGVn9qRYtDvIXUkjM/RUpCBkKIYxMWWzgrGawEjXzuxEdAf/g1zCX/5jhdgO1eOhSa3tnAbsRRL7OU0W3xhZ7t1ikrDPivmvacOZG/ipUgtaIIVI/HiowW38OpxRY/80kCKHyd+KabC+DK4dR0O842b/i3W9z7zbY/dVpDauSnMuPczhqDrOHKX0X84hDyd9cb9nEOYeR1pTQMXxjbpUfJDOKO5eRYRxPhXFqxLmHRbURHvYa0X+aq2whgNvLcImAbpfDYqpVd4TSWNDxKLAqi+3naLZhMvZR0EZHIrwoWLfGfzUzyVtPQTOT9Jw4AoEyGhvI8wXEjfQEupjkPYptfvPNrCEeuIq81JjC0SiF2eGPOJvTWxh/BDcGUSvmR4VXCW2/cCbSWmpPqdrpIKGXPaTmeQNJoPrLW2hwf4ujuD8D6fYa0kOclDxakLx/lyKG7y4nCyHDvUnxCTJZswwCNAQG27zxNQbfUdse1GVwxL3Qu7oWvy+Wf3qRnCIy6AaBb6cR38hJMB5N0Xq71VYTkSEEbI+OsHqfo8+PhZtflEOKmauphrjc1TGU4HrZIoppum9j68rz4Z60xEUxbYR1XrDth7iHhwaDcVgBFGHrGsJVftGBDnhGVT8URx0obj0o1uZZq5BUxfRBR1PmxDfkars3ni5rxbkfF8nAHtz1+zg5iXKBTmuwRJoDOPD1TpoEwFXaA0c0Jx1uYAF1/IXvTD2yy0GR0d5PPTkJ8nv3Iqd10/6ralnnUXBS+1iP6Mok82js2ze8rCBOeHcWE+MStkqcsY57G0EMdD3sd2tHuJRfAe2FslhAvlsa0PDpQKDdI+JraWEbGB+i8odUPh991j/6mZkzR22/gJTFEqgW8BE+U5pNg7g2tgPkGI9s4DeEn1bGAE="
+            },
+            {
+              "type": "text",
+              "text": "[\n  {\"date\": \"2026-11-03\", \"description\": \"Customer receipt — Cedar & Finch\", \"reference\": \"NS-2026-1041\", \"amount\": 942.00, \"vat_amount\": 0, \"category\": \"SALES\"},\n  {\"date\": \"2026-11-05\", \"description\": \"Supplier payment — Brightline Technology\", \"reference\": \"SUP-88310\", \"amount\": 948.00, \"vat_amount\": 0, \"category\": \"PURCHASES\"},\n  {\"date\": \"2026-11-07\", \"description\": \"Customer receipt — Harbour View Media\", \"reference\": \"NS-2026-1042\", \"amount\": 651.60, \"vat_amount\": 0, \"category\": \"SALES\"},\n  {\"date\": \"2026-11-09\", \"description\": \"Office rent — November\", \"reference\": \"RENT-NOV26\", \"amount\": 1250.00, \"vat_amount\": 0, \"category\": \"OFFICE_RENT\"},\n  {\"date\": \"2026-11-12\", \"description\": \"Customer receipt — Oakwell Accountancy\", \"reference\": \"NS-2026-1043\", \"amount\": 694.80, \"vat_amount\": 0, \"category\": \"SALES\"},\n  {\"date\": \"2026-11-14\", \"description\": \"Supplier payment — Papertrail Products\", \"reference\": \"SUP-88344\", \"amount\": 636.60, \"vat_amount\": 0, \"category\": \"PURCHASES\"},\n  {\"date\": \"2026-11-18\", \"description\": \"Customer receipt — Westmoor Design\", \"reference\": \"NS-2026-1044\", \"amount\": 722.40, \"vat_amount\": 0, \"category\": \"SALES\"},\n  {\"date\": \"2026-11-20\", \"description\": \"Supplier payment — Metro Workspace\", \"reference\": \"SUP-88402\", \"amount\": 1332.00, \"vat_amount\": 0, \"category\": \"PURCHASES\"},\n  {\"date\": \"2026-11-24\", \"description\": \"Card settlement fee\", \"reference\": \"CARD-FEE-1126\", \"amount\": 18.50, \"vat_amount\": 0"
+            }
+          ]
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Split files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split files": {
+      "main": [
+        [
+          {
+            "node": "Loop Through PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Through PDFs": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract all Expenses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract all Expenses": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Response": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Append row in Sales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in Purchases",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in SALARIES",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in GOVERNMENT_CHARGES",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in OFFICE_EXPENSES",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in INSURANCE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in OFFICE_RENT",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in PRINTING_AND_STATIONERY",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in BANK_AND_PROFESSIONAL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in OTHER",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in Sales": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in Purchases": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Append row in SALARIES": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Append row in GOVERNMENT_CHARGES": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Append row in OFFICE_EXPENSES": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Append row in INSURANCE": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Append row in OFFICE_RENT": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 6
+          }
+        ]
+      ]
+    },
+    "Append row in PRINTING_AND_STATIONERY": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 7
+          }
+        ]
+      ]
+    },
+    "Append row in BANK_AND_PROFESSIONAL": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 8
+          }
+        ]
+      ]
+    },
+    "Append row in OTHER": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 9
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Loop Through PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "f83e020d-fad4-4c56-ab1c-bf2729b05b64",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "000c74781b2db66a25dc69daa9ba46b088a03f046a753869faf6203f3856f892"
+  },
+  "nodeGroups": [],
+  "id": "Rm93BToLhQ5Ht8kq",
+  "tags": []
+}
