@@ -1,0 +1,395 @@
+{
+  "name": "RAG Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cd6c0ce8-4641-409d-99ac-11c8fa928c74",
+      "name": "When chat message received",
+      "webhookId": "0d7f4904-83d4-4ed9-83f1-822a083d8cc7"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3adb244c-8473-4320-92dc-9733cb7b8466",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        208
+      ],
+      "id": "6270d6ea-0259-47ab-926d-8f3cf3b28363",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        336,
+        240
+      ],
+      "id": "0d522c1a-3acf-45ac-9953-c366b140df79",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "formTitle": "RAG chatbot",
+        "formDescription": "Upload Business PDF for RAG Application",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "File",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -16,
+        496
+      ],
+      "id": "88bb4cb0-7056-45f2-b7f8-c38a23f8900b",
+      "name": "On form submission",
+      "webhookId": "71210ded-7ca7-4fee-b28e-e2faea31986d"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "automation-from-zero",
+          "mode": "list",
+          "cachedResultName": "automation-from-zero"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.4,
+      "position": [
+        208,
+        496
+      ],
+      "id": "7e0808b5-c287-4234-b5f8-bb8e0851655b",
+      "name": "Pinecone Vector Store",
+      "credentials": {
+        "pineconeApi": {
+          "id": "ahdEgMvqiShWRYFa",
+          "name": "Pinecone account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        48,
+        736
+      ],
+      "id": "ddb1814d-ae7f-4b30-b354-2282205d6276",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        736
+      ],
+      "id": "9cc8f182-de64-43a8-8018-6919cad806ad",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "content": "In Pinecone, I have selected openai embedding model but here i attahced embedding gmeini mdoel... that;s why it didnt work.... and in pinecone gemini is not accesible in free plan",
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -368,
+        560
+      ],
+      "typeVersion": 1,
+      "id": "dbe93400-d770-4d38-bf99-c0c287838b0f",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "This is use for retrieveing information regarding the reciepies",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "automation-from-zero",
+          "mode": "list",
+          "cachedResultName": "automation-from-zero"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.4,
+      "position": [
+        640,
+        64
+      ],
+      "id": "09d7ca1c-1a5d-4fd1-bc9c-bb4157ecfba7",
+      "name": "Pinecone Vector Store1",
+      "credentials": {
+        "pineconeApi": {
+          "id": "ahdEgMvqiShWRYFa",
+          "name": "Pinecone account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        736,
+        272
+      ],
+      "id": "f3596a01-b4fa-4e8f-9118-48a77529e3ac",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        1040
+      ],
+      "id": "8bfff062-fd2d-46c2-be0a-7eef046e7036",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pinecone.io/indexes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Pinecone-API-Version",
+              "value": "2026-04"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n    \"name\": \"jawariainsight\",\n    \"vector_type\": \"dense\",\n    \"dimension\": 3072,\n    \"metric\": \"cosine\",\n    \"spec\": {\n        \"serverless\": {\n            \"cloud\": \"aws\",\n            \"region\": \"us-east-1\"\n        }\n    },\n    \"deletion_protection\": \"disabled\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        48,
+        1040
+      ],
+      "id": "1210e887-a1bc-4f90-86fb-ec0f1edb09df",
+      "name": "HTTP Request",
+      "credentials": {
+        "pineconeApi": {
+          "id": "ahdEgMvqiShWRYFa",
+          "name": "Pinecone account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Create Pinecone Index\n\nusing https  beucase pinecone have 2 ways now.. first one is for \"vector\" and 2nd is for \"dicument\"",
+        "height": 112,
+        "width": 288
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -208,
+        1248
+      ],
+      "typeVersion": 1,
+      "id": "8c6f4646-bdeb-4c9c-9445-7eb5500995d2",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "##  Conclusion\n**If you only need vector similarity search, using n8n's Pinecone node to connect to a Vector Index is the simplest and most direct approach. If you need full-text search or hybrid retrieval capabilities, you must bypass the built-in node and manually operate the Document Index via HTTP requests.**",
+        "height": 240,
+        "width": 272,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        192,
+        1120
+      ],
+      "typeVersion": 1,
+      "id": "1741b672-01e0-425c-9d62-cc879c8ba6a0",
+      "name": "Sticky Note2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinecone Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "fc8b1773-237b-4f6b-9aec-ff5453bef2b7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "000c74781b2db66a25dc69daa9ba46b088a03f046a753869faf6203f3856f892"
+  },
+  "nodeGroups": [],
+  "id": "hZKuBDLccZV7LN4N",
+  "tags": []
+}

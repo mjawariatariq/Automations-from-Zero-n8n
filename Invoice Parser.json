@@ -1,0 +1,419 @@
+{
+  "name": "Invoice Parser",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Invoice Parser",
+        "formDescription": "Upload Invoice to parse the information into CRM",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e514fa6b-cd2a-4472-bd9b-fd4893804a79",
+      "name": "On form submission",
+      "webhookId": "67d5b642-6401-4020-ad0e-f29d4c0df347"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Invoice",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0ef07c70-3e14-4eec-bf3c-25ab35516833",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "Invoice  Number",
+              "description": "Actual Invoice Number of the invoice",
+              "required": true
+            },
+            {
+              "name": "Sender Name",
+              "description": "Name of the invoice Sender",
+              "required": true
+            },
+            {
+              "name": "Sender Email",
+              "description": "Email of the Sender",
+              "required": true
+            },
+            {
+              "name": "Sender Address",
+              "description": "Address of the Sender",
+              "required": true
+            },
+            {
+              "name": "Total Amount",
+              "type": "number",
+              "description": "Total Amount of the Invoice",
+              "required": true
+            },
+            {
+              "name": "Invoice Date",
+              "type": "date",
+              "description": "Invoice Date of the Invoice",
+              "required": true
+            },
+            {
+              "name": "Due Date",
+              "type": "date",
+              "description": "Due Date of the Invoice",
+              "required": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "891fd757-b337-40f5-8671-d130a48be725",
+      "name": "Information Extractor"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        208
+      ],
+      "id": "af569b66-5634-4236-b35e-a1dfa11dec08",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1u_ZgExWv0OPlKZJfJcVYvTbNxcMjUvbBpI8c4TFD9P4",
+          "mode": "list",
+          "cachedResultName": "Invoice Details",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1u_ZgExWv0OPlKZJfJcVYvTbNxcMjUvbBpI8c4TFD9P4/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1u_ZgExWv0OPlKZJfJcVYvTbNxcMjUvbBpI8c4TFD9P4/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice Number": "={{ $json.output['Invoice  Number'] }}",
+            "Sender Name": "={{ $json.output['Sender Name'] }}",
+            "Sender Email": "={{ $json.output['Sender Email'] }}",
+            "Sender Address": "={{ $json.output['Sender Address'] }}",
+            "Total Amount": "={{ $json.output['Total Amount'] }}",
+            "Invoice Date": "={{ $json.output['Invoice Date'] }}",
+            "Due Data": "={{ $json.output['Due Date'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice Number",
+              "displayName": "Invoice Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sender Name",
+              "displayName": "Sender Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sender Email",
+              "displayName": "Sender Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sender Address",
+              "displayName": "Sender Address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Amount",
+              "displayName": "Total Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Invoice Date",
+              "displayName": "Invoice Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Data",
+              "displayName": "Due Data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        0
+      ],
+      "id": "2e1ace43-b412-4dd3-80b9-947d70ddd3d4",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an AI email assistant responsible for generating professional invoice notification emails for the company's CEO.\n\nAnalyze the extracted invoice information and generate a ready-to-send Gmail email.\n\nInvoice Details:\n- Invoice Number: {{ $json['Invoice Number'] }}\n- Sender Name: {{ $json['Sender Name'] }}\n- Sender Email: {{ $json['Sender Email'] }}\n- Sender Address: {{ $json['Sender Address'] }}\n- Total Amount: {{ $json['Total Amount'] }}\n- Invoice Date: {{ $json['Invoice Date'] }}\n- Due Date: {{ $json['Due Date'] }}\n\nInstructions:\n1. Generate a professional and clear email subject.\n2. Write the email body separately.\n3. Include all available invoice details.\n4. Use the actual extracted values, never include variable expressions or placeholders.\n5. Do not invent missing invoice information.\n6. Keep the tone formal and suitable for a CEO.\n7. Mention the invoice amount and due date clearly.\n8. Do not include Markdown code fences.\n9. Return only valid JSON matching the required output parser structure.\n\nRequired output fields:\n- subject: Email subject line.\n- body: Complete ready-to-send email body.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "ac95f56f-abd4-4cfc-b117-87b0548a84da",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        208
+      ],
+      "id": "8946a596-6799-4c3e-856a-dd1ed8b47e25",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "mjawariatariqq@gmail.com",
+        "subject": "={{ $json.output.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.output.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "05e20141-4877-41c6-9292-ab826bef7e52",
+      "name": "Send a message",
+      "webhookId": "65226eac-bd98-4050-ac44-0ad2fe37fa18",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WhLQIgmhVC4ATKet",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"subject\": \"Invoice Received from Retell AI - WROHDQJM 0003\",\n  \"body\": \"Dear CEO,\\n\\nPlease find the details of the latest invoice received from Retell AI for your review and processing.\\n\\nInvoice Details:\\n- Invoice Number: WROHDQJM 0003\\n- Sender Name: Retell AI\\n- Sender Email: support@retellai.com\\n- Sender Address: 1121 Industrial Road, STE 500, San Carlos, California 94070, United States\\n- Total Amount: $3.24\\n- Invoice Date: 2025-12-14\\n- Due Date: 2025-12-14\\n\\nPlease review the invoice and let me know if any further action is required.\\n\\nBest regards,\\nAI Assistant\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1168,
+        208
+      ],
+      "id": "822e909f-4b4a-46d5-b924-ae41046cd4a5",
+      "name": "Structured Output Parser"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "4470e1e7-13ac-4de2-b4be-1b13d0c92279",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "000c74781b2db66a25dc69daa9ba46b088a03f046a753869faf6203f3856f892"
+  },
+  "nodeGroups": [],
+  "id": "G0jbOjf0bTiYAMx3",
+  "tags": []
+}
