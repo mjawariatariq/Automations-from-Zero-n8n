@@ -1,0 +1,388 @@
+{
+  "name": "PURCHASE VAT REPORT",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "purchase-vat-report",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -560,
+        16
+      ],
+      "id": "523641e7-d226-40b1-8643-bbd5ff70dcc6",
+      "name": "Webhook",
+      "webhookId": "4f36d0db-96c9-4284-a391-7c3d594475cd"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Webhook gets multiple PDFs (multipart/form-data). Make one item per PDF.\nconst out = [];\nfor (const item of $input.all()) {\n  const binary = item.binary || {};\n  for (const key of Object.keys(binary)) {\n    const file = binary[key];\n    if (!file.mimeType || !file.mimeType.includes('pdf')) continue;\n    out.push({ json: { fileName: file.fileName || key }, binary: { data: file } });\n  }\n}\nif (out.length === 0) throw new Error('No PDF files received. Send PDFs as multipart/form-data.');\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        16
+      ],
+      "id": "1ba34d7e-9fe7-4677-a245-3b087fb91367",
+      "name": "Split files"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -112,
+        16
+      ],
+      "id": "daecf114-6758-4983-be34-e8448b381162",
+      "name": "Loop Through PDFs"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "claude-sonnet-5-5",
+          "mode": "id"
+        },
+        "text": "You are a VAT data extraction assistant. The attached PDF is a PURCHASE invoice received from a supplier.\nExtract these fields and reply with ONLY one valid JSON object, no markdown, no explanation:\n{\n  \"invoice_number\": \"\",\n  \"invoice_date\": \"YYYY-MM-DD\",\n  \"supplier_name\": \"\",\n  \"supplier_trn\": \"supplier VAT/tax registration number, empty string if missing\",\n  \"net_amount\": 0,\n  \"vat_amount\": 0,\n  \"total_amount\": 0,\n  \"currency\": \"ISO code such as AED, GBP, USD\"\n}\nRules: amounts must be plain numbers (no currency symbols or thousand separators). If a value is not in the document use \"\" for text or 0 for numbers. Never guess or invent values.",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        144,
+        32
+      ],
+      "id": "b65b7710-d285-4ced-af72-330a0eb6a741",
+      "name": "Extract VAT Data",
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read Claude's text reply and turn it into JSON.\nconst reply = $json;\nlet raw = '';\nif (Array.isArray(reply.content)) raw = reply.content.map(c => c.text || '').join('');\nelse if (typeof reply.content === 'string') raw = reply.content;\nelse raw = reply.text || reply.output || JSON.stringify(reply);\nraw = raw.replace(/```json|```/g, '').trim();\nconst fileName = $('Loop Through PDFs').item.json.fileName;\nlet data;\ntry { data = JSON.parse(raw); }\ncatch (e) { data = null; }\nif (!data) return [{ json: { source_file: fileName, parse_error: true, raw } }];\nreturn [{ json: { ...data, source_file: fileName } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        32
+      ],
+      "id": "d0d4e557-2535-4f5e-9946-7f540e8e356d",
+      "name": "Parse JSON Response"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9969093a-7a52-4dc3-8083-3c5faa66e079",
+              "name": "invoice_number",
+              "value": "={{ ($json.invoice_number ?? '').toString().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "175a519f-a3a0-4420-bd1a-3277f68ebcc6",
+              "name": "invoice_date",
+              "value": "={{ ($json.invoice_date ?? '').toString().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "8233d475-85d4-46d7-b7a9-d49eb926c688",
+              "name": "supplier_name",
+              "value": "={{ ($json.supplier_name ?? '').toString().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "033af031-75e4-4c9d-8d61-91bc95b19eea",
+              "name": "supplier_name_trn",
+              "value": "={{ ($json.supplier_name_trn ?? '').toString().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "8833ee15-95d1-48ae-9f5b-5b51a1858028",
+              "name": "net_amount",
+              "value": "={{ Number($json.net_amount) || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "d5d75ac2-462e-4ba2-9e88-dc8c933dd3d8",
+              "name": "vat_amount",
+              "value": "={{ Number($json.vat_amount) || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "95ce6744-61a1-4099-abe9-40bd1398212f",
+              "name": "total_amount",
+              "value": "={{ Number($json.total_amount) || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "f4cf647c-67a3-40f2-bba5-c28291201a7b",
+              "name": "currency",
+              "value": "={{ ($json.currency ?? '').toString().trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "5cbe85db-8ad7-4a55-ae18-4697334e3237",
+              "name": "source_file",
+              "value": "={{ ($json.source_file ?? '').toString().trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        32
+      ],
+      "id": "481de62e-284e-451f-97f0-0fc3e53c45f3",
+      "name": "Cleaning Fileds"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1uRYZ-W7WsahhmPdUzrU1-MEmH9UoISk46zTHBUc15yI",
+          "mode": "list",
+          "cachedResultName": "UK_Purchase_VAT_Report_Google_Sheets_Template",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1uRYZ-W7WsahhmPdUzrU1-MEmH9UoISk46zTHBUc15yI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1965398393,
+          "mode": "list",
+          "cachedResultName": "Purchases",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1uRYZ-W7WsahhmPdUzrU1-MEmH9UoISk46zTHBUc15yI/edit#gid=1965398393"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "invoice_number": "={{ $json.invoice_number }}",
+            "invoice_date": "={{ $json.invoice_date }}",
+            "supplier_name": "={{ $json.supplier_name }}",
+            "supplier_name_trn": "={{ $json.supplier_name_trn }}",
+            "net_amount": "={{ $json.net_amount }}",
+            "vat_amount": "={{ $json.vat_amount }}",
+            "total_amount": "={{ $json.total_amount }}",
+            "currency": "={{ $json.currency }}",
+            "source_file": "={{ $json.source_file }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_date",
+              "displayName": "invoice_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "supplier_name",
+              "displayName": "supplier_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "supplier_name_trn",
+              "displayName": "supplier_name_trn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "net_amount",
+              "displayName": "net_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        864,
+        32
+      ],
+      "id": "2300fc1f-0fcd-4db0-b079-d5dd9d00a915",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Split files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split files": {
+      "main": [
+        [
+          {
+            "node": "Loop Through PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Through PDFs": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Extract VAT Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract VAT Data": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Response": {
+      "main": [
+        [
+          {
+            "node": "Cleaning Fileds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleaning Fileds": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Through PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "3f9603b3-d023-49ab-b305-b7e408b4a882",
+  "meta": {
+    "instanceId": "000c74781b2db66a25dc69daa9ba46b088a03f046a753869faf6203f3856f892"
+  },
+  "nodeGroups": [],
+  "id": "joQlHWOedHCtbCR1",
+  "tags": []
+}
