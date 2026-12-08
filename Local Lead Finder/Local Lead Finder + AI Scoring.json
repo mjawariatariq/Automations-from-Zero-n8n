@@ -1,0 +1,1191 @@
+{
+  "name": "Local Lead Finder + AI Scoring",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Local Lead Finder",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "City",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Business Niche",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "04909f9f-2c0d-49f7-90c0-cd04dcc830f0",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        224,
+        0
+      ],
+      "webhookId": "8ae5a90c-2eb5-4ec2-b03b-b8cd20c8506c"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{\n  \"language\": \"en\",\n  \"maxCrawledPlacesPerSearch\": 5,\n  \"scrapeReviewsPersonalData\": false,\n  \"searchStringsArray\": [\n    \"{{ $json['Business Niche'] }} in {{ $json.City }}\"\n  ],\n  \"skipClosedPlaces\": false\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "ae78e9f2-5cc9-46e5-b4b2-e0440db9c141",
+      "name": "Scrape Google Map from Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "kD73UxJliJLevoX5",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst inputItems = $input.all();\n\n// Handle both array and individual restaurant records\nconst restaurants = inputItems.flatMap(item =>\n  Array.isArray(item.json) ? item.json : [item.json]\n);\n\nreturn restaurants.map(place => ({\n  json: {\n    name: place.title || null,\n    address: place.address || null,\n    phone_number: place.phone || null,\n    rating: place.totalScore ?? null,\n    review_count: place.reviewsCount ?? null,\n    website: place.website || null\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "70bf6a48-7e8c-4354-afa1-3676979f1b8c",
+      "name": "Clean and Format Leads"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.1 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=\nYou are a sales lead qualification assistant for a web design and digital marketing agency.\n\nBusiness details:\nName: {{ $json.name }}\nAddress: {{ $json.address }}\nPhone Number: {{ $json.phone_number }}\nRating: {{ $json.rating }}\nReview Count: {{ $json.review_count }}\nHas Website: {{ $json.website }}\n\nTask:\n1. Score this business as exactly one of: \"high opportunity\", \"medium opportunity\", \"low opportunity\".\n   - No website at all is a strong high-opportunity signal.\n   - A rating below 3.5 with a meaningful review count (10+) is medium-to-high opportunity.\n   - A good website plus a rating of 4.3+ is low opportunity.\n\n2. Only if the score is \"high opportunity\", write a short (3-4 sentence) personalized cold outreach message this agency could send. Reference the specific gap (missing website, poor rating/review pattern) without sounding presumptuous or salesy.\n   If the score is not \"high opportunity\", set message to an empty string.\n"
+            }
+          ]
+        },
+        "simplify": false,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "c786e392-edad-4c41-bab1-ae1dfb9da29c",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6GyV6LYqYrGhd82P",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        896,
+        0
+      ],
+      "id": "f191d12a-8d36-49dc-9f1b-10b82213b5a1",
+      "name": "Process Leads One by One"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1ooZYG-AV_JPDEQokgSpucES9I28uA3ofA5FciMHJ7J8",
+          "mode": "list",
+          "cachedResultName": "Live Build",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ooZYG-AV_JPDEQokgSpucES9I28uA3ofA5FciMHJ7J8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ooZYG-AV_JPDEQokgSpucES9I28uA3ofA5FciMHJ7J8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "address": "={{ $json.address }}",
+            "phone_number": "={{ $json.phone_number }}",
+            "rating": "={{ $json.rating }}",
+            "review_count": "={{ $json.review_count }}",
+            "website": "={{ $json.website }}",
+            "had_website": "={{ $json.has_website }}",
+            "drafted_message": "={{ $json.drafted_message }}",
+            "score": "={{ $json.score }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone_number",
+              "displayName": "phone_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_count",
+              "displayName": "review_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "had_website",
+              "displayName": "had_website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drafted_message",
+              "displayName": "drafted_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1712,
+        96
+      ],
+      "id": "80617bb5-bb69-445b-863e-1e5d5754bb7f",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "shjpL0LNnRMCj4Mp",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst business = $('Process Leads One by One').item.json;\nconst aiResponse = $input.first().json;\n\n// Get AI response text from Gemini\nconst aiText = aiResponse.candidates[0].content.parts[0].text;\n\n// Extract score\nconst scoreMatch = aiText.match(\n  /Score:\\s*(high opportunity|medium opportunity|low opportunity)/i\n);\n\nconst score = scoreMatch ? scoreMatch[1].toLowerCase() : '';\n\n// Extract drafted message\nconst messageMatch = aiText.match(/Message:\\s*([\\s\\S]*)/i);\n\nlet message = messageMatch ? messageMatch[1].trim() : '';\n\n// Remove surrounding quotation marks\nmessage = message.replace(/^[\"']|[\"']$/g, '').trim();\n\n// Get website and phone number\nconst website = business.website || '';\nconst phone = business.phone_number || business.phone || '';\n\nreturn [\n  {\n    json: {\n      name: business.name,\n      address: business.address,\n      phone_number: phone,\n      rating: business.rating,\n      review_count: business.review_count,\n      website: website,\n      has_website: Boolean(website),\n      score: score,\n      drafted_message: score === 'high opportunity' ? message : ''\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        96
+      ],
+      "id": "a1891d2c-b73a-4ae2-a636-665cb9f8fdd8",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        -224
+      ],
+      "id": "cd26d2e7-1c03-4b36-9b57-8a55f4352c6a",
+      "name": "No Operation, do nothing"
+    }
+  ],
+  "pinData": {
+    "Scrape Google Map from Apify": [
+      {
+        "json": {
+          "title": "Lahore Restaurant and Catering",
+          "subTitle": null,
+          "description": null,
+          "ownerDescription": null,
+          "price": null,
+          "categoryName": "Pakistani restaurant",
+          "address": "1277 Paterson Plank Rd, Secaucus, NJ 07094",
+          "neighborhood": null,
+          "street": "1277 Paterson Plank Rd",
+          "city": "Secaucus",
+          "postalCode": "07094",
+          "state": "New Jersey",
+          "countryCode": "US",
+          "website": "http://lahorerestaurant.com/",
+          "phone": "(201) 210-2311",
+          "phoneUnformatted": "+12012102311",
+          "claimThisBusiness": false,
+          "location": {
+            "lat": 40.7897093,
+            "lng": -74.0574795
+          },
+          "locatedIn": null,
+          "floor": null,
+          "plusCode": null,
+          "menu": null,
+          "servicesLink": null,
+          "totalScore": 4.6,
+          "permanentlyClosed": false,
+          "temporarilyClosed": false,
+          "placeId": "ChIJxSPzwFRXwokRP7MROS_yOCs",
+          "categories": [
+            "Pakistani restaurant"
+          ],
+          "fid": "0x89c25754c0f323c5:0x2b38f22f3911b33f",
+          "cid": "3114505426961543999",
+          "reviewsCount": 4308,
+          "reviewsDistribution": {
+            "oneStar": 255,
+            "twoStar": 78,
+            "threeStar": 133,
+            "fourStar": 327,
+            "fiveStar": 3515
+          },
+          "imagesCount": 2855,
+          "imageCategories": [],
+          "scrapedAt": "2026-12-08T07:08:49.316Z",
+          "reserveTableUrl": null,
+          "googleFoodUrl": null,
+          "hotelStars": null,
+          "hotelDescription": null,
+          "checkInDate": null,
+          "checkOutDate": null,
+          "hotelAds": [],
+          "popularTimesLiveText": null,
+          "popularTimesLivePercent": null,
+          "popularTimesHistogram": {},
+          "openingHours": [
+            {
+              "day": "Monday",
+              "hours": "Closed"
+            },
+            {
+              "day": "Tuesday",
+              "hours": "11 AM to 10 PM"
+            },
+            {
+              "day": "Wednesday",
+              "hours": "11 AM to 10 PM"
+            },
+            {
+              "day": "Thursday",
+              "hours": "11 AM to 10 PM"
+            },
+            {
+              "day": "Friday",
+              "hours": "11 AM to 11 PM"
+            },
+            {
+              "day": "Saturday",
+              "hours": "11 AM to 11 PM"
+            },
+            {
+              "day": "Sunday",
+              "hours": "11 AM to 10 PM"
+            }
+          ],
+          "wasOpenAtScrapeTime": false,
+          "peopleAlsoSearch": [],
+          "placesTags": [],
+          "reviewsTags": [],
+          "additionalInfo": {
+            "Accessibility": [
+              {
+                "Wheelchair accessible entrance": true
+              },
+              {
+                "Wheelchair accessible parking lot": true
+              },
+              {
+                "Wheelchair accessible restroom": true
+              },
+              {
+                "Wheelchair accessible seating": true
+              }
+            ]
+          },
+          "gasPrices": [],
+          "url": "https://www.google.com/maps/search/?api=1&query=Lahore%20Restaurant%20and%20Catering&query_place_id=ChIJxSPzwFRXwokRP7MROS_yOCs",
+          "searchPageUrl": "https://www.google.com/maps/search/Restaurant%20in%20Lahore?hl=en",
+          "searchString": "Restaurant in Lahore",
+          "language": "en",
+          "rank": 1,
+          "isAdvertisement": false,
+          "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AABkmLdpUvGLYGdy7C_lFAgj_hOMoyXZReOIWRZKhXFIxTDa34MstC6q6QN7toF8riVQCF2D7tom5L012n46Ks6psDrIgaVs5s2wpzwBSW_Uz2unzBJARFiVR19GmaZIm_PX4GVODnZAzQ=w408-h306-k-no",
+          "kgmid": "/g/11kmr64xqt",
+          "businessProfileId": "10528269354668721701"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "title": "Mystique Restaurants Lahore",
+          "subTitle": null,
+          "description": null,
+          "ownerDescription": null,
+          "price": null,
+          "categoryName": "Fine dining restaurant",
+          "address": "41-A MM Alam Rd Block, 2 L, Block L Gulberg, Lahore, 54660, Pakistan",
+          "neighborhood": "Block L Gulberg",
+          "street": "41-A MM Alam Rd Block, 2 L",
+          "city": "Lahore",
+          "postalCode": "54660",
+          "state": null,
+          "countryCode": "PK",
+          "website": "http://www.mystiquerestaurants.com/",
+          "phone": "+92 306 9047766",
+          "phoneUnformatted": "+923069047766",
+          "claimThisBusiness": false,
+          "location": {
+            "lat": 31.52054,
+            "lng": 74.3523835
+          },
+          "locatedIn": null,
+          "floor": null,
+          "plusCode": null,
+          "menu": null,
+          "servicesLink": null,
+          "totalScore": 4.6,
+          "permanentlyClosed": false,
+          "temporarilyClosed": false,
+          "placeId": "ChIJrSkNEgAFGTkRxa8RbNcyxzk",
+          "categories": [
+            "Fine dining restaurant"
+          ],
+          "fid": "0x39190500120d29ad:0x39c732d76c11afc5",
+          "cid": "4163352281339768773",
+          "reviewsCount": 3248,
+          "reviewsDistribution": {
+            "oneStar": 108,
+            "twoStar": 38,
+            "threeStar": 98,
+            "fourStar": 396,
+            "fiveStar": 2608
+          },
+          "imagesCount": 1398,
+          "imageCategories": [],
+          "scrapedAt": "2026-12-08T07:08:49.316Z",
+          "reserveTableUrl": null,
+          "googleFoodUrl": null,
+          "hotelStars": null,
+          "hotelDescription": null,
+          "checkInDate": null,
+          "checkOutDate": null,
+          "hotelAds": [],
+          "popularTimesLiveText": null,
+          "popularTimesLivePercent": null,
+          "popularTimesHistogram": {},
+          "openingHours": [
+            {
+              "day": "Monday",
+              "hours": "12 to 11:30 PM"
+            },
+            {
+              "day": "Tuesday",
+              "hours": "12 to 11:30 PM"
+            },
+            {
+              "day": "Wednesday",
+              "hours": "12 to 11:30 PM"
+            },
+            {
+              "day": "Thursday",
+              "hours": "12:30 to 11 PM"
+            },
+            {
+              "day": "Friday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Saturday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Sunday",
+              "hours": "9 AM to 12 AM"
+            }
+          ],
+          "additionalOpeningHours": {
+            "Happy hours": [
+              {
+                "day": "Monday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Tuesday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Wednesday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Thursday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Friday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Saturday",
+                "hours": "3–7 PM"
+              },
+              {
+                "day": "Sunday",
+                "hours": "3–7 PM"
+              }
+            ],
+            "Breakfast": [
+              {
+                "day": "Monday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Tuesday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Wednesday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Thursday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Friday",
+                "hours": "9 AM–12 PM"
+              },
+              {
+                "day": "Saturday",
+                "hours": "9 AM–12 PM"
+              },
+              {
+                "day": "Sunday",
+                "hours": "9 AM–12 PM"
+              }
+            ]
+          },
+          "wasOpenAtScrapeTime": true,
+          "peopleAlsoSearch": [],
+          "placesTags": [],
+          "reviewsTags": [],
+          "additionalInfo": {
+            "Accessibility": [
+              {
+                "Wheelchair accessible entrance": true
+              },
+              {
+                "Wheelchair accessible parking lot": true
+              },
+              {
+                "Wheelchair accessible restroom": true
+              },
+              {
+                "Wheelchair accessible seating": true
+              },
+              {
+                "Assistive hearing loop": false
+              }
+            ]
+          },
+          "gasPrices": [],
+          "url": "https://www.google.com/maps/search/?api=1&query=Mystique%20Restaurants%20Lahore&query_place_id=ChIJrSkNEgAFGTkRxa8RbNcyxzk",
+          "searchPageUrl": "https://www.google.com/maps/search/Restaurant%20in%20Lahore?hl=en",
+          "searchString": "Restaurant in Lahore",
+          "language": "en",
+          "rank": 2,
+          "isAdvertisement": false,
+          "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AABkmLfxb8iglc7HrrmMyV0IXTdcIlEUfubyOe09hmLzoSaYLXr4la6L_YQuapnY4z9h4IsUYQPJsJZMX1q_rvEoWmH7cvF97ZmC369qHGR7n9fvQxBJDtextc-obUJktvYR-M6Q7K9gD6ZymUqM=w408-h306-k-no",
+          "kgmid": "/g/11ltxq330s",
+          "businessProfileId": "5946269828116794931"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "title": "Haveli Restaurant",
+          "subTitle": "حویلی ریسٹورنٹ",
+          "description": "Top-floor Pakistani restaurant in a hotel, offering traditional, upmarket fare & scenic views.",
+          "ownerDescription": null,
+          "price": null,
+          "categoryName": "Pakistani restaurant",
+          "address": "Badshahi Mosque, 2170 Food St Fort Rd, Shahi Mohallah Walled City of Lahore, Lahore, 54000, Pakistan",
+          "neighborhood": "Shahi Mohallah Walled City of Lahore",
+          "street": "Badshahi Mosque, 2170 Food St Fort Rd",
+          "city": "Lahore",
+          "postalCode": "54000",
+          "state": null,
+          "countryCode": "PK",
+          "website": "http://www.haveli.com.pk/",
+          "phone": "+92 300 8414899",
+          "phoneUnformatted": "+923008414899",
+          "claimThisBusiness": false,
+          "location": {
+            "lat": 31.5868523,
+            "lng": 74.3113887
+          },
+          "locatedIn": null,
+          "floor": null,
+          "plusCode": null,
+          "menu": null,
+          "servicesLink": null,
+          "totalScore": 4.2,
+          "permanentlyClosed": false,
+          "temporarilyClosed": false,
+          "placeId": "ChIJ-4k3_J0cGTkRSqffwzEB0yI",
+          "categories": [
+            "Pakistani restaurant"
+          ],
+          "fid": "0x39191c9dfc3789fb:0x22d30131c3dfa74a",
+          "cid": "2509350730626737994",
+          "reviewsCount": 19525,
+          "reviewsDistribution": {
+            "oneStar": 1447,
+            "twoStar": 661,
+            "threeStar": 1779,
+            "fourStar": 4478,
+            "fiveStar": 11160
+          },
+          "imagesCount": 23713,
+          "imageCategories": [],
+          "scrapedAt": "2026-12-08T07:08:49.316Z",
+          "reserveTableUrl": null,
+          "googleFoodUrl": null,
+          "hotelStars": null,
+          "hotelDescription": null,
+          "checkInDate": null,
+          "checkOutDate": null,
+          "hotelAds": [],
+          "popularTimesLiveText": null,
+          "popularTimesLivePercent": null,
+          "popularTimesHistogram": {},
+          "openingHours": [
+            {
+              "day": "Monday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Tuesday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Wednesday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Thursday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Friday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Saturday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Sunday",
+              "hours": "9 AM to 12 AM"
+            }
+          ],
+          "wasOpenAtScrapeTime": true,
+          "peopleAlsoSearch": [],
+          "placesTags": [],
+          "reviewsTags": [],
+          "additionalInfo": {
+            "Accessibility": [
+              {
+                "Wheelchair accessible entrance": true
+              },
+              {
+                "Wheelchair accessible parking lot": true
+              },
+              {
+                "Wheelchair accessible restroom": true
+              },
+              {
+                "Wheelchair accessible seating": true
+              }
+            ]
+          },
+          "gasPrices": [],
+          "url": "https://www.google.com/maps/search/?api=1&query=Haveli%20Restaurant&query_place_id=ChIJ-4k3_J0cGTkRSqffwzEB0yI",
+          "searchPageUrl": "https://www.google.com/maps/search/Restaurant%20in%20Lahore?hl=en",
+          "searchString": "Restaurant in Lahore",
+          "language": "en",
+          "rank": 3,
+          "isAdvertisement": false,
+          "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AABkmLdK3TiiuAnA0QVMOAjhje01h_aFCiEBpuBwoZA0mUtMvkk97zal5sJ1i9jZAiOIaArMj-ojFGgv6h1qhYHccf0Hahee9nMEe6PuqYQHjU8KSlQ_AiwJGy4WqRSPgjcLO8eVGw_n=w408-h306-k-no",
+          "kgmid": "/g/1q65dqs3n",
+          "businessProfileId": "3175269004591173854"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "title": "Bistro Noir Lahore",
+          "subTitle": null,
+          "description": null,
+          "ownerDescription": null,
+          "price": null,
+          "categoryName": "Fine dining restaurant",
+          "address": "MM Alam Rd, Block B1 Block B 1 Gulberg III, Lahore, Pakistan",
+          "neighborhood": "Block B1 Block B 1 Gulberg III",
+          "street": "MM Alam Rd",
+          "city": "Lahore",
+          "postalCode": null,
+          "state": null,
+          "countryCode": "PK",
+          "phone": "+92 300 1888718",
+          "phoneUnformatted": "+923001888718",
+          "claimThisBusiness": false,
+          "location": {
+            "lat": 31.5181129,
+            "lng": 74.3522763
+          },
+          "locatedIn": null,
+          "floor": null,
+          "plusCode": null,
+          "menu": null,
+          "servicesLink": null,
+          "totalScore": 4.5,
+          "permanentlyClosed": false,
+          "temporarilyClosed": false,
+          "placeId": "ChIJK3FdPx0FGTkRg8Aiyt3BNLE",
+          "categories": [
+            "Fine dining restaurant"
+          ],
+          "fid": "0x3919051d3f5d712b:0xb134c1ddca22c083",
+          "cid": "12769044001825407107",
+          "reviewsCount": 1679,
+          "reviewsDistribution": {
+            "oneStar": 96,
+            "twoStar": 47,
+            "threeStar": 67,
+            "fourStar": 165,
+            "fiveStar": 1304
+          },
+          "imagesCount": 1449,
+          "imageCategories": [],
+          "scrapedAt": "2026-12-08T07:08:49.316Z",
+          "reserveTableUrl": null,
+          "googleFoodUrl": null,
+          "hotelStars": null,
+          "hotelDescription": null,
+          "checkInDate": null,
+          "checkOutDate": null,
+          "hotelAds": [],
+          "popularTimesLiveText": null,
+          "popularTimesLivePercent": null,
+          "popularTimesHistogram": {},
+          "openingHours": [
+            {
+              "day": "Monday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Tuesday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Wednesday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Thursday",
+              "hours": "9 AM to 12 AM"
+            },
+            {
+              "day": "Friday",
+              "hours": "9 AM to 1 AM"
+            },
+            {
+              "day": "Saturday",
+              "hours": "9 AM to 1 AM"
+            },
+            {
+              "day": "Sunday",
+              "hours": "9 AM to 1 AM"
+            }
+          ],
+          "additionalOpeningHours": {
+            "Takeout": [
+              {
+                "day": "Monday",
+                "hours": "12 PM–12 AM"
+              },
+              {
+                "day": "Tuesday",
+                "hours": "12 PM–12 AM"
+              },
+              {
+                "day": "Wednesday",
+                "hours": "12 PM–12 AM"
+              },
+              {
+                "day": "Thursday",
+                "hours": "12 PM–12 AM"
+              },
+              {
+                "day": "Friday",
+                "hours": "12 PM–1 AM"
+              },
+              {
+                "day": "Saturday",
+                "hours": "12 PM–1 AM"
+              },
+              {
+                "day": "Sunday",
+                "hours": "12 PM–1 AM"
+              }
+            ],
+            "Brunch": [
+              {
+                "day": "Monday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Tuesday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Wednesday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Thursday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Friday",
+                "hours": "Closed"
+              },
+              {
+                "day": "Saturday",
+                "hours": "9 AM–3 PM"
+              },
+              {
+                "day": "Sunday",
+                "hours": "9 AM–3 PM"
+              }
+            ]
+          },
+          "wasOpenAtScrapeTime": true,
+          "peopleAlsoSearch": [],
+          "placesTags": [],
+          "reviewsTags": [],
+          "additionalInfo": {
+            "Accessibility": [
+              {
+                "Wheelchair accessible entrance": true
+              },
+              {
+                "Wheelchair accessible parking lot": true
+              },
+              {
+                "Wheelchair accessible restroom": true
+              },
+              {
+                "Wheelchair accessible seating": true
+              }
+            ]
+          },
+          "gasPrices": [],
+          "url": "https://www.google.com/maps/search/?api=1&query=Bistro%20Noir%20Lahore&query_place_id=ChIJK3FdPx0FGTkRg8Aiyt3BNLE",
+          "searchPageUrl": "https://www.google.com/maps/search/Restaurant%20in%20Lahore?hl=en",
+          "searchString": "Restaurant in Lahore",
+          "language": "en",
+          "rank": 4,
+          "isAdvertisement": false,
+          "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AABkmLe3GBO5pc2y78PLLqV3neRaVuv813EBQ5PI1_yJWYdl4ZDdO_Dwa76RbsuCaYKgNAydyeoz9SBfGwBu0F3MlVwL_WbL5kqQtcJkejSiOQymNtVKTmZaA0KI8Xc26CK-QhKfZKNdyMrvLzJz=w408-h306-k-no",
+          "kgmid": "/g/11v_8jy4dk",
+          "businessProfileId": "17505919057457585919"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "title": "Andaaz Restaurant",
+          "subTitle": "انداز ریسٹورنٹ",
+          "description": null,
+          "ownerDescription": null,
+          "price": null,
+          "categoryName": "Pakistani restaurant",
+          "address": "2189 A Fort Rd, Shahi Mohallah Walled City of Lahore, Lahore, 54000, Pakistan",
+          "neighborhood": "Shahi Mohallah Walled City of Lahore",
+          "street": "2189 A Fort Rd",
+          "city": "Lahore",
+          "postalCode": "54000",
+          "state": null,
+          "countryCode": "PK",
+          "website": "https://andaazrestaurant.com/",
+          "phone": "+92 300 0263229",
+          "phoneUnformatted": "+923000263229",
+          "claimThisBusiness": false,
+          "location": {
+            "lat": 31.586726,
+            "lng": 74.30969
+          },
+          "locatedIn": null,
+          "floor": null,
+          "plusCode": null,
+          "menu": null,
+          "servicesLink": null,
+          "totalScore": 4.1,
+          "permanentlyClosed": false,
+          "temporarilyClosed": false,
+          "placeId": "ChIJ9TFo150cGTkRFbYCaesRggU",
+          "categories": [
+            "Pakistani restaurant",
+            "Fine dining restaurant",
+            "Restaurant"
+          ],
+          "fid": "0x39191c9dd76831f5:0x58211eb6902b615",
+          "cid": "396899419938797077",
+          "reviewsCount": 2079,
+          "reviewsDistribution": {
+            "oneStar": 157,
+            "twoStar": 97,
+            "threeStar": 219,
+            "fourStar": 474,
+            "fiveStar": 1132
+          },
+          "imagesCount": 3258,
+          "imageCategories": [],
+          "scrapedAt": "2026-12-08T07:08:49.316Z",
+          "reserveTableUrl": null,
+          "googleFoodUrl": null,
+          "hotelStars": null,
+          "hotelDescription": null,
+          "checkInDate": null,
+          "checkOutDate": null,
+          "hotelAds": [],
+          "popularTimesLiveText": null,
+          "popularTimesLivePercent": null,
+          "popularTimesHistogram": {},
+          "openingHours": [
+            {
+              "day": "Monday",
+              "hours": "Closed"
+            },
+            {
+              "day": "Tuesday",
+              "hours": "5 PM to 1 AM"
+            },
+            {
+              "day": "Wednesday",
+              "hours": "5 PM to 1 AM"
+            },
+            {
+              "day": "Thursday",
+              "hours": "5 PM to 1 AM"
+            },
+            {
+              "day": "Friday",
+              "hours": "5 PM to 1 AM"
+            },
+            {
+              "day": "Saturday",
+              "hours": "5 PM to 1 AM"
+            },
+            {
+              "day": "Sunday",
+              "hours": "5 PM to 1 AM"
+            }
+          ],
+          "wasOpenAtScrapeTime": false,
+          "peopleAlsoSearch": [],
+          "placesTags": [],
+          "reviewsTags": [],
+          "additionalInfo": {
+            "Accessibility": [
+              {
+                "Wheelchair accessible entrance": true
+              },
+              {
+                "Wheelchair accessible parking lot": true
+              },
+              {
+                "Wheelchair accessible seating": true
+              }
+            ]
+          },
+          "gasPrices": [],
+          "url": "https://www.google.com/maps/search/?api=1&query=Andaaz%20Restaurant&query_place_id=ChIJ9TFo150cGTkRFbYCaesRggU",
+          "searchPageUrl": "https://www.google.com/maps/search/Restaurant%20in%20Lahore?hl=en",
+          "searchString": "Restaurant in Lahore",
+          "language": "en",
+          "rank": 5,
+          "isAdvertisement": false,
+          "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AABkmLeGbnKiUd7PthekKv3Dqkwl5PMBvV4MLvgsQSB0DpOpmTv_pLkceQmMcFRAzBSc1cnYSIPHQiBbvUwxQWzl3CIjM9XZExCi4VAc-uQP43mZvkPaFyh3hiXN5MQe-gxRmBBl1dPS=w426-h240-k-no",
+          "kgmid": "/g/1tx_4rl8",
+          "businessProfileId": "11180467222762572186"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Clean and Format Leads": [
+      {
+        "json": {
+          "name": "Lahore Restaurant and Catering",
+          "address": "1277 Paterson Plank Rd, Secaucus, NJ 07094",
+          "phone_number": "(201) 210-2311",
+          "rating": 4.6,
+          "review_count": 4308,
+          "website": "http://lahorerestaurant.com/"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "name": "Mystique Restaurants Lahore",
+          "address": "41-A MM Alam Rd Block, 2 L, Block L Gulberg, Lahore, 54660, Pakistan",
+          "phone_number": "+92 306 9047766",
+          "rating": 4.6,
+          "review_count": 3248,
+          "website": "http://www.mystiquerestaurants.com/"
+        },
+        "pairedItem": {
+          "item": 1
+        }
+      },
+      {
+        "json": {
+          "name": "Haveli Restaurant",
+          "address": "Badshahi Mosque, 2170 Food St Fort Rd, Shahi Mohallah Walled City of Lahore, Lahore, 54000, Pakistan",
+          "phone_number": "+92 300 8414899",
+          "rating": 4.2,
+          "review_count": 19525,
+          "website": "http://www.haveli.com.pk/"
+        },
+        "pairedItem": {
+          "item": 2
+        }
+      },
+      {
+        "json": {
+          "name": "Bistro Noir Lahore",
+          "address": "MM Alam Rd, Block B1 Block B 1 Gulberg III, Lahore, Pakistan",
+          "phone_number": "+92 300 1888718",
+          "rating": 4.5,
+          "review_count": 1679,
+          "website": null
+        },
+        "pairedItem": {
+          "item": 3
+        }
+      },
+      {
+        "json": {
+          "name": "Andaaz Restaurant",
+          "address": "2189 A Fort Rd, Shahi Mohallah Walled City of Lahore, Lahore, 54000, Pakistan",
+          "phone_number": "+92 300 0263229",
+          "rating": 4.1,
+          "review_count": 2079,
+          "website": "https://andaazrestaurant.com/"
+        },
+        "pairedItem": {
+          "item": 4
+        }
+      }
+    ]
+  },
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Scrape Google Map from Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Google Map from Apify": {
+      "main": [
+        [
+          {
+            "node": "Clean and Format Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean and Format Leads": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Leads One by One": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "ac31af92-43c7-45b6-8596-849d8ccaa611",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "000c74781b2db66a25dc69daa9ba46b088a03f046a753869faf6203f3856f892"
+  },
+  "nodeGroups": [],
+  "id": "H09zBb3514Y6j6B4",
+  "tags": []
+}
